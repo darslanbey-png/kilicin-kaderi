@@ -212,7 +212,7 @@ SQLite (WAL kipi), tek dosya: varsayılan `data/kilic.db`. Şema sunucu açılı
 | `DB_FILE` | `./data/kilic.db` | SQLite dosyası (kalıcı diskte olmalı) |
 | `MS_PER_GAME_HOUR` | `60000` | 1 oyun saati = 1 gerçek dakika → 1 gün 24 dk, 1 mevsim ≈ 2,8 saat, 1 yıl ≈ 11 saat |
 | `ALLOWED_ORIGINS` | *(boş)* | virgülle ayrılmış, ör. `https://oyun.ornek.com`; boşsa kontrol yok (LAN testi) |
-| `TRUST_PROXY` | `0` | nginx/Fly/Render arkasında `1` (gerçek IP için) |
+| `TRUST_PROXY` | otomatik | Railway/Fly/Render algılanırsa kendiliğinden açılır; nginx arkasında `1`, kapatmak için `0`. Kapalıyken tüm oyuncular tek IP sayılır ve kayıt/giriş hız sınırına takılır |
 | `MAX_PLAYERS` | `200` | eş zamanlı oyuncu üst sınırı |
 | `SESSION_DAYS` | `30` | oturum süresi |
 | `VILLAGE_REBUILD_MS` | `7200000` | yakılan köyün yeniden kurulma süresi |

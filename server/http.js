@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { hashPassword, verifyPassword, newToken, hashToken, USERNAME_RE, CHARNAME_RE, normalizeCharName, nameKey, TokenBucket } from './auth.js';
+import { hashPassword, verifyPassword, newToken, hashToken, USERNAME_RE, CHARNAME_RE, normalizeCharName, normalizeUsername, nameKey, TokenBucket } from './auth.js';
 import { SPAWN } from '../shared/map.js';
 import { ENDINGS } from './story/endings.js';
 import { START_STEP } from './story/engine.js';
@@ -21,12 +21,14 @@ export function createHttpHandler({ db, game, config }) {
   setInterval(() => { const now = Date.now(); for (const [k, b] of ipBuckets) if (now - b.last > 600_000) ipBuckets.delete(k); }, 600_000).unref();
 
   const clientIp = (req) => (config.trustProxy && req.headers['x-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress || '?';
-  const limited = (req, cap = 10, perSec = 10 / 60) => {
-    const ip = clientIp(req);
-    let b = ipBuckets.get(ip);
-    if (!b) { b = new TokenBucket(cap, perSec); ipBuckets.set(ip, b); }
+  // IP + işlem başına hız sınırı. Aynı evdeki/kafedeki arkadaşlar tek IP paylaşabilir; sınırlar buna göre cömert.
+  const limited = (req, kind, cap, perSec) => {
+    const key = `${kind}:${clientIp(req)}`;
+    let b = ipBuckets.get(key);
+    if (!b) { b = new TokenBucket(cap, perSec); ipBuckets.set(key, b); }
     return !b.take();
   };
+  const reject = (res, code, reason, error) => { console.log(`[hesap] ${reason} (${code})`); return json(res, code, { error }); };
   const json = (res, code, obj) => {
     res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS });
     res.end(JSON.stringify(obj));
@@ -55,19 +57,24 @@ export function createHttpHandler({ db, game, config }) {
     const route = `${req.method} ${url.pathname}`;
     switch (route) {
       case 'POST /api/register': {
-        if (limited(req)) return json(res, 429, { error: 'Çok fazla deneme. Bir dakika bekle.' });
-        const { username, password } = await body(req);
-        if (!USERNAME_RE.test(username || '')) return json(res, 400, { error: 'Kullanıcı adı 3–16 karakter olmalı (harf, rakam, _).' });
-        if (typeof password !== 'string' || password.length < 6 || password.length > 72) return json(res, 400, { error: 'Şifre 6–72 karakter olmalı.' });
-        if (db.accountByName(username)) return json(res, 409, { error: 'Bu kullanıcı adı alınmış.' });
-        const id = db.createAccount(username, await hashPassword(password));
+        if (limited(req, 'register', 20, 20 / 3600)) return reject(res, 429, 'kayıt: hız sınırı', 'Bu bağlantıdan çok fazla hesap açıldı. Biraz sonra tekrar dene.');
+        const b = await body(req);
+        const username = normalizeUsername(b.username), password = b.password;
+        if (!USERNAME_RE.test(username)) return reject(res, 400, 'kayıt: geçersiz kullanıcı adı', 'Kullanıcı adı 3–20 karakter olmalı: harf (Türkçe dahil), rakam, _ . - kullanabilirsin. Boşluk ve @ olmaz.');
+        if (typeof password !== 'string' || password.length < 6 || password.length > 72) return reject(res, 400, 'kayıt: geçersiz şifre', 'Şifre en az 6 karakter olmalı.');
+        if (db.accountByName(username)) return reject(res, 409, 'kayıt: kullanıcı adı alınmış', 'Bu kullanıcı adı alınmış. Başka bir ad dene.');
+        let id;
+        try { id = db.createAccount(username, await hashPassword(password)); }
+        catch { return reject(res, 409, 'kayıt: eş zamanlı çakışma', 'Bu kullanıcı adı alınmış. Başka bir ad dene.'); }
+        console.log('[hesap] yeni kayıt');
         return json(res, 201, { token: newSession(id), username });
       }
       case 'POST /api/login': {
-        if (limited(req)) return json(res, 429, { error: 'Çok fazla deneme. Bir dakika bekle.' });
+        if (limited(req, 'login', 30, 30 / 60)) return reject(res, 429, 'giriş: hız sınırı', 'Çok fazla deneme. Bir dakika bekle.');
         const { username, password } = await body(req);
-        const acc = typeof username === 'string' ? db.accountByName(username) : null;
-        if (!acc || typeof password !== 'string' || !(await verifyPassword(password, acc.pass_hash))) return json(res, 401, { error: 'Kullanıcı adı veya şifre hatalı.' });
+        const acc = typeof username === 'string' ? db.accountByName(normalizeUsername(username)) : null;
+        if (!acc) return reject(res, 401, 'giriş: hesap yok', 'Bu kullanıcı adıyla bir hesap yok. Yeni misin? Üstten “Kayıt ol”u seç.');
+        if (typeof password !== 'string' || !(await verifyPassword(password, acc.pass_hash))) return reject(res, 401, 'giriş: yanlış şifre', 'Şifre hatalı.');
         return json(res, 200, { token: newSession(acc.id), username: acc.username });
       }
       case 'POST /api/logout': {
@@ -88,7 +95,7 @@ export function createHttpHandler({ db, game, config }) {
       }
       case 'POST /api/character': {
         const a = auth(req); if (!a) return json(res, 401, { error: 'Oturum geçersiz.' });
-        if (limited(req, 20, 20 / 60)) return json(res, 429, { error: 'Çok fazla deneme.' });
+        if (limited(req, 'character', 20, 20 / 60)) return json(res, 429, { error: 'Çok fazla deneme.' });
         if (db.livingCharacter(a.accountId)) return json(res, 409, { error: 'Zaten yaşayan bir karakterin var.' });
         const name = normalizeCharName((await body(req)).name);
         if (!CHARNAME_RE.test(name)) return json(res, 400, { error: 'İsim 2–16 harf olmalı. Yalnızca ad: soyadını bilmiyorsun.' });

@@ -13,7 +13,10 @@ export const config = {
   sessionDays: Number(process.env.SESSION_DAYS || 30),
   // Virgülle ayrılmış izinli Origin listesi; boşsa kontrol yapılmaz (LAN testi için)
   allowedOrigins: (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean),
-  trustProxy: process.env.TRUST_PROXY === '1',
+  // Railway / Fly / Render gibi platformlarda istekler bir ara sunucudan gelir; gerçek IP X-Forwarded-For'dadır.
+  // Bunu açmazsak hız sınırı tüm oyuncular için tek bir IP'ye uygulanır ve kayıt/giriş kilitlenir.
+  trustProxy: process.env.TRUST_PROXY === '1' ||
+    (process.env.TRUST_PROXY !== '0' && !!(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.FLY_APP_NAME || process.env.RENDER)),
   maxPlayers: Number(process.env.MAX_PLAYERS || 200),
   villageRebuildMs: Number(process.env.VILLAGE_REBUILD_MS || 2 * 3600_000),
   trainingCooldownMs: Number(process.env.TRAINING_COOLDOWN_MS || 3 * 60_000),

@@ -1,6 +1,6 @@
 // Basit servis çalışanı: uygulamanın ana ekrana eklenebilmesi ve kabuğun hızlı açılması için.
 // Oyun çevrim içidir: /api ve /ws asla önbelleğe alınmaz; dosyalar önce ağdan istenir.
-const CACHE = 'kilic-v1';
+const CACHE = 'kilic-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

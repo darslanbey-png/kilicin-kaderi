@@ -21,14 +21,18 @@ export async function verifyPassword(pw, stored) {
 export const newToken = () => crypto.randomBytes(32).toString('base64url');
 export const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
-export const USERNAME_RE = /^[a-zA-Z0-9_]{3,16}$/;
+// Kullanıcı adı: Türkçe dahil harfler, rakamlar, _ . -  (3–20)
+export const USERNAME_RE = /^[\p{L}\p{N}_.-]{3,20}$/u;
+export const normalizeUsername = (u) => String(u ?? '').normalize('NFC').trim();
+// Büyük/küçük harf duyarsız anahtar: Türkçe I/İ/ı/i farkı ve aksan dışı varyantlar aynı sayılır
+export const foldKey = (s) => String(s ?? '').normalize('NFC').toLocaleLowerCase('tr-TR').replace(/ı/g, 'i');
 // Karakter adı: yalnızca ad (soyadı yok — gerçek ailesini tanımıyor). Türkçe/Japonca harfler serbest.
 export const CHARNAME_RE = /^\p{L}[\p{L}\p{M}' -]{1,15}$/u;
 
 export function normalizeCharName(name) {
   return String(name || '').normalize('NFC').trim().replace(/\s+/g, ' ');
 }
-export const nameKey = (name) => normalizeCharName(name).toLocaleLowerCase('tr-TR');
+export const nameKey = (name) => foldKey(normalizeCharName(name));
 
 // Basit belirteç kovası (rate limit)
 export class TokenBucket {

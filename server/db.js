@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { foldKey } from './auth.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -80,11 +81,22 @@ export function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
   db.exec(SCHEMA);
+  // Göç: büyük/küçük harf ve Türkçe karakter duyarsız kullanıcı adı anahtarı
+  const cols = db.prepare('PRAGMA table_info(accounts)').all().map(c => c.name);
+  if (!cols.includes('username_key')) {
+    db.exec('ALTER TABLE accounts ADD COLUMN username_key TEXT');
+    const up = db.prepare('UPDATE accounts SET username_key = ? WHERE id = ?');
+    for (const a of db.prepare('SELECT id, username FROM accounts').all()) up.run(foldKey(a.username), a.id);
+    const upc = db.prepare('UPDATE characters SET name_key = ? WHERE id = ?');
+    for (const c of db.prepare('SELECT id, name FROM characters WHERE alive = 1').all()) upc.run(foldKey(c.name), c.id);
+  }
+  try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_username_key ON accounts(username_key)'); }
+  catch (e) { console.warn('uq_username_key oluşturulamadı (yinelenen kullanıcı adları var):', e.message); }
 
   const q = (sql) => db.prepare(sql);
   const st = {
-    insAccount: q('INSERT INTO accounts (username, pass_hash, created_at) VALUES (?, ?, ?)'),
-    accByName: q('SELECT * FROM accounts WHERE username = ?'),
+    insAccount: q('INSERT INTO accounts (username, username_key, pass_hash, created_at) VALUES (?, ?, ?, ?)'),
+    accByName: q('SELECT * FROM accounts WHERE username_key = ?'),
     accById: q('SELECT * FROM accounts WHERE id = ?'),
     setEndings: q('UPDATE accounts SET endings = ? WHERE id = ?'),
     insSession: q('INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)'),
@@ -133,10 +145,10 @@ export function openDb(file) {
       try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; }
     },
     createAccount(username, passHash) {
-      const r = st.insAccount.run(username, passHash, Date.now());
+      const r = st.insAccount.run(username, foldKey(username), passHash, Date.now());
       return Number(r.lastInsertRowid);
     },
-    accountByName: (u) => st.accByName.get(u),
+    accountByName: (u) => st.accByName.get(foldKey(u)),
     accountById: (id) => st.accById.get(id),
     accountEndings: (id) => JSON.parse(st.accById.get(id)?.endings || '[]'),
     addAccountEnding(id, ending) {

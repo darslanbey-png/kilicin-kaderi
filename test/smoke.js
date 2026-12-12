@@ -78,6 +78,18 @@ try {
   assert.equal(dup.status, 409); ok('aynı kullanıcı adı (büyük/küçük harf) reddedildi');
   const login = await api('/api/login', { method: 'POST', body: { username: 'kenji_dev', password: 'yanlis' } });
   assert.equal(login.status, 401); ok('yanlış şifre reddedildi');
+  const tr = await api('/api/register', { method: 'POST', body: { username: 'Işık.Çağrı-ğü', password: 'katana123' } });
+  assert.equal(tr.status, 201, JSON.stringify(tr.data)); ok('Türkçe karakterli kullanıcı adıyla kayıt');
+  const trDup = await api('/api/register', { method: 'POST', body: { username: 'ışık.çağrı-ĞÜ', password: 'katana123' } });
+  assert.equal(trDup.status, 409); ok('Türkçe büyük/küçük harf farkı aynı ad sayılıyor');
+  const trLogin = await api('/api/login', { method: 'POST', body: { username: ' IŞIK.ÇAĞRI-ĞÜ ', password: 'katana123' } });
+  assert.equal(trLogin.status, 200); ok('Türkçe adla, farklı harf büyüklüğü ve boşlukla giriş');
+  const noAcc = await api('/api/login', { method: 'POST', body: { username: 'olmayan_hesap', password: 'katana123' } });
+  assert.equal(noAcc.status, 401); assert.match(noAcc.data.error, /Kayıt ol/); ok('hesabı olmayan kişiye kayıt olması söyleniyor');
+  for (let i = 0; i < 12; i++) await api('/api/login', { method: 'POST', body: { username: 'kenji_dev', password: 'yanlis' } });
+  const many = [];
+  for (let i = 0; i < 12; i++) many.push((await api('/api/register', { method: 'POST', body: { username: `oyuncu_${i}`, password: 'katana123' } })).status);
+  assert.ok(many.every(s => s === 201), String(many)); ok('aynı IP\'den (ör. aynı Wi-Fi) çok sayıda kayıt; başarısız girişler kaydı kilitlemiyor');
   const me = await api('/api/me', { token: A.token });
   assert.equal(me.data.character.name, 'Kenji'); assert.equal(me.data.character.traits, undefined);
   ok('/api/me karakteri döndürüyor, gizli özellikleri sızdırmıyor');

@@ -11,8 +11,14 @@ const btn = (text, onClick, cls = '') => { const b = el('button', cls, text); b.
 const dirIndex = (dx, dy) => (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) & 7;
 
 const world = buildWorld();
+// Bazı tarayıcılar (gizli mod, kapalı çerezler) localStorage erişiminde hata fırlatır; oyun yine açılmalı.
+const store = {
+  get() { try { return localStorage.getItem('kk_token'); } catch { return null; } },
+  set(v) { try { localStorage.setItem('kk_token', v); } catch { /* yalnızca bu oturum */ } },
+  del() { try { localStorage.removeItem('kk_token'); } catch { /* yok say */ } },
+};
 const S = {
-  token: localStorage.getItem('kk_token'), me: null, self: { x: 16, y: 25, dir: 2 }, serverSelf: null,
+  token: store.get(), me: null, self: { x: 16, y: 25, dir: 2 }, serverSelf: null,
   ents: new Map(), metas: new Map(), graves: [], kawamura: null, epoch: Date.now(), msPerHour: 60000, offset: 0,
   objective: null, targets: new Set(), npcPos: new Map(), bubbles: new Map(), roster: [],
   dialog: null, replyEnding: false, chapterQueue: [], ending: null, duel: null,
@@ -23,7 +29,12 @@ let renderer = null, input = null, net = null, last = performance.now();
 
 // ───────────────────────── HTTP ─────────────────────────
 async function api(path, { method = 'GET', body } = {}) {
-  const res = await fetch(path, { method, headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: `Bearer ${S.token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  let res;
+  try {
+    res = await fetch(path, { method, headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: `Bearer ${S.token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  } catch {
+    return { ok: false, status: 0, data: { error: 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.' } };
+  }
   let data = {}; try { data = await res.json(); } catch { /* boş */ }
   return { ok: res.ok, status: res.status, data };
 }
@@ -64,7 +75,7 @@ async function loadAccount() {
   $('authForm').hidden = !!S.token; $('accountBox').hidden = !S.token;
   if (!S.token) { renderBlossoms($('blossoms'), []); return; }
   const r = await api('/api/me');
-  if (!r.ok) { S.token = null; localStorage.removeItem('kk_token'); return loadAccount(); }
+  if (!r.ok) { S.token = null; store.del(); return loadAccount(); }
   const d = r.data;
   renderBlossoms($('blossoms'), d.endings);
   $('welcomeText').textContent = `Hoş geldin, ${d.username}.`;
@@ -83,12 +94,36 @@ async function loadAccount() {
   }
 }
 
-async function doAuth(mode) {
-  const username = $('username').value.trim(), password = $('password').value;
+let authMode = 'login', authBusy = false;
+function setAuthMode(mode, keepError = false) {
+  authMode = mode;
+  const reg = mode === 'register';
+  $('tabLogin').classList.toggle('active', !reg); $('tabLogin').setAttribute('aria-selected', String(!reg));
+  $('tabRegister').classList.toggle('active', reg); $('tabRegister').setAttribute('aria-selected', String(reg));
+  $('authSubmit').textContent = reg ? 'Hesap oluştur' : 'Giriş yap';
+  $('password').autocomplete = reg ? 'new-password' : 'current-password';
+  $('authHint').hidden = !reg;
+  if (!keepError) $('authError').textContent = '';
+}
+
+async function doAuth(mode = authMode) {
+  if (authBusy) return;
+  const username = $('username').value.normalize('NFC').trim(), password = $('password').value;
   $('authError').textContent = '';
-  const r = await api(`/api/${mode}`, { method: 'POST', body: { username, password } });
-  if (!r.ok) { $('authError').textContent = r.data.error || 'Bir hata oldu.'; return; }
-  S.token = r.data.token; localStorage.setItem('kk_token', S.token);
+  if (mode === 'register') {
+    if (!/^[\p{L}\p{N}_.-]{3,20}$/u.test(username)) { $('authError').textContent = 'Kullanıcı adı 3–20 karakter olmalı: harf (Türkçe dahil), rakam, _ . - kullanabilirsin. Boşluk ve @ olmaz.'; return; }
+    if (password.length < 6) { $('authError').textContent = 'Şifre en az 6 karakter olmalı.'; return; }
+  }
+  authBusy = true; $('authSubmit').disabled = true;
+  let r;
+  try { r = await api(`/api/${mode}`, { method: 'POST', body: { username, password } }); }
+  finally { authBusy = false; $('authSubmit').disabled = false; }
+  if (!r.ok) {
+    $('authError').textContent = r.data.error || (r.status >= 500 ? 'Sunucu hatası. Biraz sonra tekrar dene.' : 'Bir hata oldu.');
+    if (mode === 'login' && r.status === 401 && /hesap yok/.test(r.data.error || '')) setAuthMode('register', true);
+    return;
+  }
+  S.token = r.data.token; store.set(S.token);
   $('password').value = '';
   await loadAccount();
 }
@@ -129,7 +164,7 @@ function onStatus(st, code) {
   if (st === 'closed') {
     if (code === 4100) return;            // karakter öldü: son ekranı akışı yönetir
     if (code === 4001) toast('Bu karaktere başka bir cihazdan bağlanıldı.', 'warn');
-    if (code === 4003) { S.token = null; localStorage.removeItem('kk_token'); }
+    if (code === 4003) { S.token = null; store.del(); }
     if (code !== 4100) leaveToTitle();
   }
 }
@@ -549,12 +584,13 @@ function setHp(hp) {
 
 // ───────────────────────── olay bağlama ─────────────────────────
 function bind() {
-  $('authForm').addEventListener('submit', (e) => { e.preventDefault(); doAuth('login'); });
-  $('registerBtn').addEventListener('click', () => doAuth('register'));
+  $('authForm').addEventListener('submit', (e) => { e.preventDefault(); doAuth(); });
+  $('tabLogin').addEventListener('click', () => setAuthMode('login'));
+  $('tabRegister').addEventListener('click', () => setAuthMode('register'));
   $('createBtn').addEventListener('click', createCharacter);
   $('charName').addEventListener('keydown', (e) => { if (e.key === 'Enter') createCharacter(); });
   $('playBtn').addEventListener('click', enterGame);
-  $('logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }); S.token = null; localStorage.removeItem('kk_token'); loadAccount(); });
+  $('logoutBtn').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }); S.token = null; store.del(); loadAccount(); });
   $('legendsBtn').addEventListener('click', () => { $('modal').hidden = false; openLegends($('modalContent'), false); });
   $('modalClose').addEventListener('click', () => { $('modal').hidden = true; });
   $('endingBtn').addEventListener('click', endingContinue);

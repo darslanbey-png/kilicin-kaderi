@@ -197,3 +197,7 @@ button.choice.primary { background: var(--seal); color: #fff; text-align: center
   #dlgText { font-size: 14.5px; }
   #toasts { top: 150px; }
 }
+.auth-tabs { display: flex; gap: 6px; }
+.auth-tabs .tab { flex: 1; opacity: .6; }
+.auth-tabs .tab.active { opacity: 1; border-color: var(--seal); }
+#authForm .hint { font-size: 13px; opacity: .75; line-height: 1.4; text-align: left; }

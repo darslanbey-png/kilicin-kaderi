@@ -26,12 +26,15 @@
       <blockquote>“Bir kılıcın keskinliği, sahibinin kaderini belirlemez.”</blockquote>
 
       <form id="authForm" autocomplete="on">
-        <input id="username" name="username" placeholder="Kullanıcı adı" autocomplete="username" maxlength="16" required>
-        <input id="password" name="password" type="password" placeholder="Şifre" autocomplete="current-password" maxlength="72" required>
-        <div class="row">
-          <button type="submit" class="primary">Giriş yap</button>
-          <button type="button" id="registerBtn">Kayıt ol</button>
+        <div class="auth-tabs" role="tablist">
+          <button type="button" id="tabLogin" class="tab active" role="tab" aria-selected="true">Giriş yap</button>
+          <button type="button" id="tabRegister" class="tab" role="tab" aria-selected="false">Kayıt ol</button>
         </div>
+        <input id="username" name="username" placeholder="Kullanıcı adı" autocomplete="username" maxlength="20" required
+               autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next">
+        <input id="password" name="password" type="password" placeholder="Şifre" autocomplete="current-password" minlength="6" maxlength="72" required enterkeyhint="go">
+        <div class="hint" id="authHint" hidden>Kullanıcı adı: 3–20 karakter, harf (Türkçe olur), rakam, _ . -<br>Şifre: en az 6 karakter.</div>
+        <button type="submit" class="primary" id="authSubmit">Giriş yap</button>
         <div class="error" id="authError" role="alert"></div>
       </form>
 
