@@ -38,6 +38,15 @@ if (isMain) {
   server.listen(cfg.port, cfg.host, () => {
     console.log(`⚔  Kılıcın Kaderi sunucusu çalışıyor: http://localhost:${cfg.port}  (veri tabanı: ${cfg.dbFile})`);
   });
+  // Barındırma platformu (Railway vb.) farklı bir PORT verirse, alan adı 3000'e yönlendirilmiş olabilir:
+  // aynı sunucuyu 3000'de de dinle ki iki durumda da çalışsın.
+  if (cfg.port !== 3000 && process.env.NO_EXTRA_PORT !== '1') {
+    const extra = http.createServer();
+    extra.on('request', (req, res) => server.emit('request', req, res));
+    extra.on('upgrade', (req, sock, head) => server.emit('upgrade', req, sock, head));
+    extra.on('error', (e) => console.warn('3000 portu dinlenemedi:', e.code));
+    extra.listen(3000, cfg.host, () => console.log('   (ek olarak 3000 portunda da dinleniyor)'));
+  }
   let closing = false;
   const shutdown = async (sig) => {
     if (closing) return; closing = true;
