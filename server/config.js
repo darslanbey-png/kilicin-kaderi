@@ -16,7 +16,9 @@ export const config = {
   root: ROOT,
   port: num('PORT', 3000, 1, 65535),
   host: process.env.HOST?.trim() || '0.0.0.0',
-  dbFile: process.env.DB_FILE?.trim() || path.join(ROOT, 'data', 'kilic.db'),
+  // Railway'de volume hangi yola bağlanırsa bağlansın veritabanı oraya yazılır (kalıcı olur).
+  dbFile: (process.env.RAILWAY_VOLUME_MOUNT_PATH?.trim() && path.join(process.env.RAILWAY_VOLUME_MOUNT_PATH.trim(), 'kilic.db')) ||
+    process.env.DB_FILE?.trim() || path.join(ROOT, 'data', 'kilic.db'),
   // 1 oyun saati kaç gerçek milisaniye? Varsayılan: 1 dakika (1 oyun günü = 24 dk, 1 mevsim ≈ 2,8 saat)
   msPerGameHour: num('MS_PER_GAME_HOUR', 60_000, 1000),
   sessionDays: num('SESSION_DAYS', 30, 1),
@@ -30,3 +32,8 @@ export const config = {
   villageRebuildMs: num('VILLAGE_REBUILD_MS', 2 * 3600_000),
   trainingCooldownMs: num('TRAINING_COOLDOWN_MS', 3 * 60_000),
 };
+
+if (process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_ENVIRONMENT_NAME) {
+  if (process.env.RAILWAY_VOLUME_MOUNT_PATH) console.log(`[ayar] Railway volume bulundu: ${process.env.RAILWAY_VOLUME_MOUNT_PATH} — veriler kalıcı.`);
+  else console.warn('[ayar] UYARI: Railway volume bağlı değil! Her güncellemede hesaplar ve karakterler silinir. Servise bir Volume ekleyin.');
+}
