@@ -34,7 +34,14 @@ export function createServer(overrides = {}) {
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isMain) {
-  const { server, cfg, close } = createServer();
+  // Tek bir beklenmeyen hata 20 kişinin oyununu kapatmasın: kaydet ve devam et.
+  process.on('uncaughtException', (e) => console.error('[hata] yakalanmamış istisna:', e));
+  process.on('unhandledRejection', (e) => console.error('[hata] yakalanmamış söz:', e));
+  let created;
+  try { created = createServer(); }
+  catch (e) { console.error('[hata] sunucu başlatılamadı:', e); process.exit(1); }
+  const { server, cfg, close } = created;
+  server.on('error', (e) => { console.error('[hata] port dinlenemedi:', cfg.port, e.code); process.exit(1); });
   server.listen(cfg.port, cfg.host, () => {
     console.log(`⚔  Kılıcın Kaderi sunucusu çalışıyor: http://localhost:${cfg.port}  (veri tabanı: ${cfg.dbFile})`);
   });

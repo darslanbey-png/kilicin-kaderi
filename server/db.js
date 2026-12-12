@@ -81,17 +81,25 @@ export function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
   db.exec(SCHEMA);
-  // Göç: büyük/küçük harf ve Türkçe karakter duyarsız kullanıcı adı anahtarı
-  const cols = db.prepare('PRAGMA table_info(accounts)').all().map(c => c.name);
-  if (!cols.includes('username_key')) {
-    db.exec('ALTER TABLE accounts ADD COLUMN username_key TEXT');
+  // Göç: büyük/küçük harf ve Türkçe karakter duyarsız kullanıcı adı anahtarı.
+  // Her satır ayrı ele alınır; tek bir sorunlu kayıt sunucuyu asla çökertmemeli.
+  try {
+    const cols = db.prepare('PRAGMA table_info(accounts)').all().map(c => c.name);
+    if (!cols.includes('username_key')) db.exec('ALTER TABLE accounts ADD COLUMN username_key TEXT');
     const up = db.prepare('UPDATE accounts SET username_key = ? WHERE id = ?');
-    for (const a of db.prepare('SELECT id, username FROM accounts').all()) up.run(foldKey(a.username), a.id);
-    const upc = db.prepare('UPDATE characters SET name_key = ? WHERE id = ?');
-    for (const c of db.prepare('SELECT id, name FROM characters WHERE alive = 1').all()) upc.run(foldKey(c.name), c.id);
-  }
+    for (const a of db.prepare('SELECT id, username FROM accounts WHERE username_key IS NULL').all()) {
+      try { up.run(foldKey(a.username), a.id); } catch (e) { console.warn(`[göç] hesap #${a.id}:`, e.message); }
+    }
+    if (!db.prepare("SELECT 1 FROM world_state WHERE key = 'mig_namekey_v2'").get()) {
+      const upc = db.prepare('UPDATE characters SET name_key = ? WHERE id = ?');
+      for (const c of db.prepare('SELECT id, name FROM characters WHERE alive = 1').all()) {
+        try { upc.run(foldKey(c.name), c.id); } catch (e) { console.warn(`[göç] karakter #${c.id}:`, e.message); }
+      }
+      db.prepare("INSERT OR REPLACE INTO world_state (key, value) VALUES ('mig_namekey_v2', '1')").run();
+    }
+  } catch (e) { console.error('[göç] başarısız:', e); }
   try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_username_key ON accounts(username_key)'); }
-  catch (e) { console.warn('uq_username_key oluşturulamadı (yinelenen kullanıcı adları var):', e.message); }
+  catch (e) { console.warn('[göç] uq_username_key oluşturulamadı:', e.message); }
 
   const q = (sql) => db.prepare(sql);
   const st = {
