@@ -1,0 +1,24 @@
+# /etc/systemd/system/kilic.service
+# sudo systemctl daemon-reload && sudo systemctl enable --now kilic
+[Unit]
+Description=Kılıcın Kaderi oyun sunucusu
+After=network.target
+
+[Service]
+Type=simple
+User=kilic
+WorkingDirectory=/opt/kilicin-kaderi
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+Environment=DB_FILE=/var/lib/kilic/kilic.db
+Environment=TRUST_PROXY=1
+Environment=ALLOWED_ORIGINS=https://oyun.ornek.com
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/index.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,27 @@
+# Fly.io: fly launch --no-deploy  →  fly volumes create kilic_data --size 1  →  fly deploy
+app = "kilicin-kaderi"
+primary_region = "fra"
+
+[build]
+
+[env]
+  PORT = "3000"
+  DB_FILE = "/app/data/kilic.db"
+  TRUST_PROXY = "1"
+
+[[mounts]]
+  source = "kilic_data"
+  destination = "/app/data"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "off"     # dünya çevrim dışıyken de yaşamalı
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "3s"

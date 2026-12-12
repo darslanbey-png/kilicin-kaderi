@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#14110f">
+  <meta name="description" content="Kılıcın Kaderi — Sengoku Japonya'sında geçen, gerçek zamanlı çok oyunculu, seçim odaklı samuray RPG'si.">
+  <title>Kılıcın Kaderi — The Fate of the Blade</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Kılıcın Kaderi">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- ───────────── Giriş ekranı ───────────── -->
+  <section id="title" class="screen active">
+    <div id="petals" aria-hidden="true"></div>
+    <div class="title-box">
+      <div id="blossoms" class="blossoms" aria-label="Yaşanmış kaderler"></div>
+      <h1>Kılıcın Kaderi</h1>
+      <div class="subtitle">The Fate of the Blade</div>
+      <blockquote>“Bir kılıcın keskinliği, sahibinin kaderini belirlemez.”</blockquote>
+
+      <form id="authForm" autocomplete="on">
+        <input id="username" name="username" placeholder="Kullanıcı adı" autocomplete="username" maxlength="16" required>
+        <input id="password" name="password" type="password" placeholder="Şifre" autocomplete="current-password" maxlength="72" required>
+        <div class="row">
+          <button type="submit" class="primary">Giriş yap</button>
+          <button type="button" id="registerBtn">Kayıt ol</button>
+        </div>
+        <div class="error" id="authError" role="alert"></div>
+      </form>
+
+      <div id="accountBox" hidden>
+        <p id="welcomeText"></p>
+        <div id="lastDead"></div>
+        <div id="charCreate" hidden>
+          <p class="prologue">Savaşın ardından terk edilmiş bir köyde, yanık bir beşikte bir bebek ağlıyor. Takeshi adında bir samuray onu bulup evine götürecek. Soyadını hiçbir zaman bilmeyeceksin.</p>
+          <p class="hint" id="genNote"></p>
+          <input id="charName" maxlength="16" placeholder="Adın (soyadın yok)" autocomplete="off">
+          <button id="createBtn" class="primary">Yeni bir hayat başlat</button>
+        </div>
+        <button id="playBtn" class="primary" hidden>Dünyaya gir</button>
+        <div class="row">
+          <button id="legendsBtn" class="ghost">Köyün hikâyeleri</button>
+          <button id="logoutBtn" class="ghost">Çıkış</button>
+        </div>
+        <div class="error" id="accountError" role="alert"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── Oyun ───────────── -->
+  <section id="game" class="screen">
+    <canvas id="view"></canvas>
+
+    <div id="hudLeft" class="panel">
+      <div id="meName"></div>
+      <div id="meStatus"></div>
+      <div id="meChapter"></div>
+    </div>
+    <div id="objective" class="panel" hidden></div>
+
+    <div id="hudRight">
+      <div id="clock" class="panel"></div>
+      <canvas id="minimap" width="256" height="128"></canvas>
+      <div class="btnrow">
+        <button data-panel="roster">Dünya <span id="onlineCount">0</span></button>
+        <button data-panel="inventory">Eşyalar</button>
+        <button data-panel="legends">Kronik</button>
+        <button data-panel="help" aria-label="Yardım">?</button>
+      </div>
+    </div>
+
+    <div id="chat" class="panel">
+      <div id="chatTabs">
+        <button data-f="all" class="on">Hepsi</button><button data-f="local">Yerel</button><button data-f="whisper">Özel</button><button data-f="clan">Klan</button><button data-f="system">Dünya</button>
+      </div>
+      <div id="chatLog" data-filter="all" aria-live="polite"></div>
+      <form id="chatForm">
+        <select id="chatChannel" aria-label="Kanal"><option value="local">Yerel</option><option value="clan">Klan</option><option value="whisper">Özel</option></select>
+        <input id="whisperTo" placeholder="Kime" maxlength="16" hidden>
+        <input id="chatInput" maxlength="200" placeholder="Mesaj… (Enter)" autocomplete="off">
+        <button type="submit">↵</button>
+      </form>
+    </div>
+    <button id="chatToggle" class="mobile-only" aria-label="Sohbet">✉</button>
+
+    <div id="dialog" class="panel" hidden>
+      <button id="dlgClose" class="close" aria-label="Kapat">×</button>
+      <div id="dlgName"></div>
+      <div id="dlgText"></div>
+      <div id="dlgChoices"></div>
+    </div>
+
+    <div id="ctxMenu" class="panel" hidden></div>
+    <div id="sidePanel" class="panel" hidden>
+      <button id="sideClose" class="close" aria-label="Kapat">×</button>
+      <div id="sideContent"></div>
+    </div>
+
+    <div id="duel" class="panel" hidden>
+      <div class="duel-head"><span id="duelA"></span><span id="duelRound"></span><span id="duelB"></span></div>
+      <div class="duel-hp"><div class="hp"><i id="duelHpA"></i></div><div class="hp right"><i id="duelHpB"></i></div></div>
+      <div class="timer"><i id="duelTimer"></i></div>
+      <div id="duelWait"></div>
+      <div id="duelMoves">
+        <button data-move="strike">Saldırı</button><button data-move="guard">Savunma</button><button data-move="feint">Aldatma</button>
+      </div>
+      <p class="hint">Savunma saldırıyı, saldırı aldatmayı, aldatma savunmayı yener.</p>
+      <div id="duelLog"></div>
+      <button id="duelYield" class="ghost small">Teslim ol</button>
+    </div>
+
+    <div id="toasts"></div>
+    <div id="requests"></div>
+    <button id="interactBtn"></button>
+    <div id="joystick" aria-hidden="true"><div class="knob"></div></div>
+    <div id="connStatus" hidden>Bağlantı koptu. Yeniden bağlanılıyor…</div>
+
+    <div id="chapterCard" hidden>
+      <div class="cc-inner">
+        <div id="ccRoman"></div>
+        <h2 id="ccTitle"></h2>
+        <div id="ccAges"></div>
+        <p id="ccIntro"></p>
+        <button id="ccBtn" class="primary">Devam</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── Son ekranı ───────────── -->
+  <section id="ending" class="screen">
+    <div id="endingBox">
+      <div id="endingBlossoms" class="blossoms"></div>
+      <div id="endingStatus"></div>
+      <h2 id="endingTitle"></h2>
+      <p id="endingText"></p>
+      <p id="endingLine"></p>
+      <p id="endingQuote" hidden></p>
+      <button id="endingBtn" class="primary"></button>
+    </div>
+  </section>
+
+  <div id="modal" hidden>
+    <div class="modal-inner panel">
+      <button id="modalClose" class="close" aria-label="Kapat">×</button>
+      <div id="modalContent"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

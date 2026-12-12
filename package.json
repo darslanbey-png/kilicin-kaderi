@@ -1,0 +1,16 @@
+{
+  "name": "kilicin-kaderi",
+  "version": "0.1.0",
+  "description": "Kılıcın Kaderi — The Fate of the Blade: gerçek zamanlı çok oyunculu, hikâye odaklı samuray RPG'si",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "test": "node test/fate.js && node --disable-warning=ExperimentalWarning test/smoke.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
